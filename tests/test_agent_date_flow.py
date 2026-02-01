@@ -36,7 +36,7 @@ class FakeResponse:
 def test_agent_date_flow(monkeypatch):
     calls = []
 
-    def fake_sync_vault(mode: str = "incremental", file: str | None = None):
+    def fake_sync_vault(mode: str = "full", file: str | None = None):
         calls.append(("sync_vault", mode, file))
         return {"synced_files": 1, "updated_tasks": 0, "created_tasks": 0, "warnings": [], "completed_at": "2026-01-30T10:00:00-08:00"}
 
@@ -67,7 +67,7 @@ def test_agent_date_flow(monkeypatch):
         FakeResponse(
             FakeMessage(
                 content=None,
-                tool_calls=[FakeToolCall("1", "sync_vault", {"mode": "incremental"})],
+                tool_calls=[FakeToolCall("1", "sync_vault", {"mode": "full"})],
             )
         ),
         FakeResponse(
@@ -100,7 +100,7 @@ def test_agent_date_flow(monkeypatch):
 def test_agent_query_tasks_flow(monkeypatch):
     calls = []
 
-    def fake_sync_vault(mode: str = "incremental", file: str | None = None):
+    def fake_sync_vault(mode: str = "full", file: str | None = None):
         calls.append(("sync_vault", mode, file))
         return {"synced_files": 1, "updated_tasks": 0, "created_tasks": 0, "warnings": [], "completed_at": "2026-01-30T10:00:00-08:00"}
 
@@ -114,7 +114,7 @@ def test_agent_query_tasks_flow(monkeypatch):
         FakeResponse(
             FakeMessage(
                 content=None,
-                tool_calls=[FakeToolCall("1", "sync_vault", {"mode": "incremental"})],
+                tool_calls=[FakeToolCall("1", "sync_vault", {"mode": "full"})],
             )
         ),
         FakeResponse(

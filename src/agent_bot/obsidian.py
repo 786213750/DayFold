@@ -8,16 +8,7 @@ from pathlib import Path
 from agent_bot.config import get_daily_dir, require_obsidian_vault_path
 
 
-DAILY_TEMPLATE = """# {yyyy_mm_dd}
-
-## Schedule
-
-## Top Tasks
-
-## Task Updates
-
-## Notes / Journal
-"""
+DAILY_TEMPLATE = ""
 
 
 def _project_slug(project: str) -> str:
@@ -76,19 +67,26 @@ def _insert_under_section(text: str, section_header: str, markdown: str) -> str:
     return prefix + markdown + ("\n" if suffix and not suffix.startswith("\n") else "") + suffix
 
 
-def ensure_daily_note(note_date: date) -> Path:
+def ensure_daily_note(note_date: str | date) -> Path:
+    if isinstance(note_date, date):
+        date_iso = note_date.isoformat()
+    else:
+        date_iso = date.fromisoformat(note_date).isoformat()
     vault = require_obsidian_vault_path()
     daily_dir = get_daily_dir()
-    path = vault / daily_dir / f"{note_date.isoformat()}.md"
-    _ensure_file(path, DAILY_TEMPLATE.format(yyyy_mm_dd=note_date.isoformat()))
+    path = vault / daily_dir / f"{date_iso}.md"
+    _ensure_file(path, DAILY_TEMPLATE)
     return path
 
 
-def append_daily(note_date: date, *, section: str, markdown: str) -> Path:
+def append_daily(note_date: str | date, *, markdown: str) -> Path:
     path = ensure_daily_note(note_date)
+    if not markdown.endswith("\n"):
+        markdown = markdown + "\n"
     text = _read_text(path)
-    updated = _insert_under_section(text, section, markdown)
-    _write_text(path, updated)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    _write_text(path, text + markdown)
     return path
 
 
@@ -110,4 +108,3 @@ def append_project_update(project: str, *, markdown: str) -> Path:
     updated = _insert_under_section(text, "## Updates", markdown)
     _write_text(path, updated)
     return path
-

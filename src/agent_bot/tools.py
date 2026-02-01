@@ -10,6 +10,7 @@ from agent_bot.config import get_obsidian_vault_path, get_timezone
 from agent_bot.db import session_scope
 from agent_bot.md_edit import append_task_line, update_task_line
 from agent_bot.models import Task
+from agent_bot.obsidian import ensure_daily_note
 from agent_bot.query import QueryError, apply_sort, build_task_query, select_fields
 from agent_bot.task_store import OPEN_STATUSES, complete_task, create_task
 from agent_bot.vault_sync import sync_vault
@@ -42,6 +43,7 @@ def create_task_tool(
     project: str | None = None,
     priority: str | None = None,
     due_date: str | None = None,
+    date_iso: str | None = None,
     tags: str | None = None,
     notes: str | None = None,
 ) -> dict[str, Any]:
@@ -53,7 +55,11 @@ def create_task_tool(
     vault = get_obsidian_vault_path()
     if vault is None:
         raise ToolError("Missing OBSIDIAN_VAULT_PATH. Set it in your environment or .env file.")
-    default_file = vault / "Daily Tasks.md"
+    if date_iso:
+        target_date = _parse_date(date_iso)
+    else:
+        target_date = datetime.now(get_timezone()).date()
+    daily_path = ensure_daily_note(target_date.isoformat())
 
     with session_scope() as session:
         project_value = project or "Daily Tasks"
@@ -66,12 +72,12 @@ def create_task_tool(
             tags=tags,
             notes=notes,
         )
-        task.source_path = str(default_file.relative_to(vault))
+        task.source_path = str(daily_path.relative_to(vault))
         session.add(task)
         session.commit()
         session.refresh(task)
 
-    append_task_line(default_file, title=title, task_id=task.id, checked=task.status == "done")
+    append_task_line(daily_path, title=title, task_id=task.id, checked=task.status == "done")
 
     return {
         "task_id": task.id,
@@ -81,6 +87,14 @@ def create_task_tool(
         "priority": task.priority,
         "due_date": task.due_date.isoformat() if task.due_date else None,
     }
+
+
+def create_task_in_daily_tool(*, title: str, date_iso: str | None = None) -> dict[str, Any]:
+    if not title:
+        raise ToolError("title is required")
+    if date_iso:
+        _parse_date(date_iso)
+    return create_task_tool(title=title, date_iso=date_iso)
 
 
 def complete_task_tool(*, task_id: int) -> dict[str, Any]:
@@ -158,10 +172,10 @@ def get_current_datetime_tool() -> dict[str, Any]:
     }
 
 
-def sync_vault_tool(*, mode: str = "incremental", file: str | None = None) -> dict[str, Any]:
+def sync_vault_tool(*, mode: str = "full", file: str | None = None) -> dict[str, Any]:
     if mode not in {"full", "incremental"}:
         raise ToolError("mode must be 'full' or 'incremental'")
-    stats = sync_vault(file_rel_path=file)
+    stats = sync_vault(mode="full")
     tz = get_timezone()
     now = datetime.now(tz)
     return {
@@ -306,6 +320,7 @@ def query_tasks_tool(
         "completed": "completed_at",
         "completed_date": "completed_at",
         "done": "completed_at",
+        "date_iso": "due_date",
     }
     normalized_fields = [field_alias.get(str(f).strip(), f) for f in fields]
     fields = normalized_fields
@@ -316,6 +331,7 @@ def query_tasks_tool(
         "completed_date": "completed_at",
         "done": "completed_at",
         "project": "project_name",
+        "date_iso": "due_date",
     }
     for s in sort:
         s_norm = str(s).strip().lower().replace(":", " ")
@@ -371,6 +387,15 @@ def query_tasks_tool(
         "offset": offset,
         "rows": result_rows,
     }
+
+
+def ensure_daily_note_tool(*, date_iso: str) -> dict[str, Any]:
+    _parse_date(date_iso)
+    path = ensure_daily_note(date_iso)
+    vault = get_obsidian_vault_path()
+    if vault is None:
+        raise ToolError("Missing OBSIDIAN_VAULT_PATH. Set it in your environment or .env file.")
+    return {"relative_path": str(path.relative_to(vault))}
 
 
 def project_stats_tool(*, project: str, date_iso: str, is_today: bool) -> dict[str, Any]:
@@ -437,6 +462,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
                     "project": {"type": "string"},
                     "priority": {"type": "string", "enum": ["high", "med", "low"]},
                     "due_date": {"type": "string"},
+                    "date_iso": {"type": "string"},
                     "tags": {"type": "string"},
                     "notes": {"type": "string"},
                 },
@@ -508,9 +534,36 @@ TOOL_DEFS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "mode": {"type": "string", "enum": ["full", "incremental"]},
+                    "mode": {"type": "string", "enum": ["full"]},
                     "file": {"type": "string"},
                 },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_task_in_daily",
+            "description": "Create a task and append it to a daily note (no headers).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "date_iso": {"type": "string"},
+                },
+                "required": ["title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ensure_daily_note",
+            "description": "Ensure a daily note file exists for a given date (YYYY-MM-DD).",
+            "parameters": {
+                "type": "object",
+                "properties": {"date_iso": {"type": "string"}},
+                "required": ["date_iso"],
             },
         },
     },
@@ -553,12 +606,14 @@ TOOL_DEFS: list[dict[str, Any]] = [
 
 TOOL_IMPLS = {
     "create_task": create_task_tool,
+    "create_task_in_daily": create_task_in_daily_tool,
     "complete_task": complete_task_tool,
     "modify_task": modify_task_tool,
     "remove_task": remove_task_tool,
     "get_current_datetime": get_current_datetime_tool,
     "get_brief": get_brief_tool,
     "sync_vault": sync_vault_tool,
+    "ensure_daily_note": ensure_daily_note_tool,
     "query_tasks": query_tasks_tool,
     "project_stats": project_stats_tool,
 }

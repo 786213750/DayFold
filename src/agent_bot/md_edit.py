@@ -37,6 +37,9 @@ def update_task_line(
         m = MARKER_RE.search(line)
         if not m:
             continue
+        marker_id = m.group(1) or m.group(2)
+        if not marker_id or int(marker_id) != task_id:
+            continue
         marker_text = m.group(0)
         newline = "\n" if line.endswith("\n") else ""
         base = line.rstrip("\n")

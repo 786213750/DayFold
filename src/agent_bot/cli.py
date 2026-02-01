@@ -103,7 +103,9 @@ def chat_cmd(
 def sync_cmd(file: str = typer.Option(None, "--file", help="Relative path in vault")):
     from agent_bot.vault_sync import sync_vault
 
-    stats = sync_vault(file_rel_path=file)
+    if file:
+        typer.echo("Note: file-specific sync is disabled; running full sync.")
+    stats = sync_vault(mode="full")
     typer.echo(
         f"Scanned {stats.files_scanned} files, {stats.tasks_seen} tasks "
         f"(created {stats.tasks_created}, matched {stats.tasks_matched}), "
