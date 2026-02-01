@@ -250,14 +250,14 @@ def get_brief_tool(*, date_iso: str, is_today: bool) -> dict[str, Any]:
 
 def query_tasks_tool(
     *,
-    filters: dict,
+    filters: dict | None = None,
     fields: list[str] | None = None,
     sort: list[str] | None = None,
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
     if filters is None:
-        raise ToolError("filters is required")
+        filters = {}
 
     for key in ["due_on", "due_before", "due_after", "updated_before", "updated_after"]:
         if key in filters and filters[key]:
@@ -273,6 +273,8 @@ def query_tasks_tool(
         "source_path",
         "updated_at",
         "completed_at",
+        "tags",
+        "notes",
     }
     allowed_sort = {
         "due_date asc",
@@ -283,6 +285,12 @@ def query_tasks_tool(
         "updated_at desc",
         "completed_at asc",
         "completed_at desc",
+        "title asc",
+        "title desc",
+        "status asc",
+        "status desc",
+        "project_name asc",
+        "project_name desc",
         "id asc",
         "id desc",
     }
@@ -291,8 +299,48 @@ def query_tasks_tool(
     default_sort = ["due_date asc", "priority desc", "updated_at desc"]
     fields = fields or default_fields
     sort = sort or default_sort
+
+    field_alias = {
+        "project": "project_name",
+        "task_id": "id",
+        "completed": "completed_at",
+        "completed_date": "completed_at",
+        "done": "completed_at",
+    }
+    normalized_fields = [field_alias.get(str(f).strip(), f) for f in fields]
+    fields = normalized_fields
+
+    normalized_sort = []
+    alias_sort = {
+        "completed": "completed_at",
+        "completed_date": "completed_at",
+        "done": "completed_at",
+        "project": "project_name",
+    }
+    for s in sort:
+        s_norm = str(s).strip().lower().replace(":", " ")
+        if s_norm.endswith("_asc") or s_norm.endswith("_desc"):
+            if s_norm.endswith("_asc"):
+                field = s_norm[: -len("_asc")]
+                direction = "asc"
+            else:
+                field = s_norm[: -len("_desc")]
+                direction = "desc"
+            s_norm = f"{field} {direction}"
+        s_norm = " ".join(s_norm.split())
+        if s_norm in alias_sort:
+            s_norm = alias_sort[s_norm]
+        if s_norm in {"due_date", "priority", "updated_at", "completed_at", "id"}:
+            s_norm = f"{s_norm} asc"
+        if s_norm in {"project_name", "title", "status"}:
+            s_norm = f"{s_norm} asc"
+        normalized_sort.append(s_norm)
+    sort = normalized_sort
+
     if any(f not in allowed_fields for f in fields):
-        raise ToolError("invalid fields requested")
+        fields = [f for f in fields if f in allowed_fields]
+        if not fields:
+            fields = default_fields
     if any(s not in allowed_sort for s in sort):
         raise ToolError("invalid sort requested")
     limit = min(limit or 50, 200)
