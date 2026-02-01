@@ -37,7 +37,7 @@ class SyncStats:
 
 def _iter_markdown_files(vault: Path) -> Iterable[Path]:
     for path in vault.rglob("*.md"):
-        if ".obsidian" in path.parts:
+        if any(part.startswith(".") for part in path.parts):
             continue
         yield path
 
@@ -86,22 +86,16 @@ def _upsert_task_with_id(
     return task
 
 
-def sync_vault(file_rel_path: str | None = None) -> SyncStats:
+def sync_vault(mode: str = "full") -> SyncStats:
     vault = get_obsidian_vault_path()
     if vault is None:
         raise RuntimeError("Missing OBSIDIAN_VAULT_PATH. Set it in your environment or .env file.")
 
-    files = []
-    if file_rel_path:
-        files = [vault / file_rel_path]
-    else:
-        files = list(_iter_markdown_files(vault))
+    files = list(_iter_markdown_files(vault))
 
     stats = SyncStats()
     seen_ids: set[int] = set()
     for path in files:
-        if ".obsidian" in path.parts:
-            continue
         if not path.exists():
             continue
         stats.files_scanned += 1
@@ -192,22 +186,19 @@ def sync_vault(file_rel_path: str | None = None) -> SyncStats:
                 stats.warnings.append(f"Failed to write marker: {path} line {cand.line_index}")
                 continue
 
-    canceled = cancel_missing_tasks(
-        file_rel_path=file_rel_path, seen_ids=seen_ids
-    )
-    if canceled:
-        stats.tasks_updated += canceled
+    if mode == "full":
+        canceled = cancel_missing_tasks(seen_ids=seen_ids)
+        if canceled:
+            stats.tasks_updated += canceled
     return stats
 
 
-def cancel_missing_tasks(file_rel_path: str | None = None, seen_ids: set[int] | None = None) -> int:
+def cancel_missing_tasks(seen_ids: set[int] | None = None) -> int:
     if seen_ids is None:
         seen_ids = set()
     updated = 0
     with session_scope() as session:
         stmt = select(Task).where(Task.source_path.is_not(None))
-        if file_rel_path:
-            stmt = stmt.where(Task.source_path == file_rel_path)
         tasks = list(session.exec(stmt).all())
         for task in tasks:
             if task.id in seen_ids:

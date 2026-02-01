@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import sys
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -24,14 +23,12 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_daily_note_created_and_appended(vault: Path):
-    d = date(2026, 1, 28)
-    path = ensure_daily_note(d)
+    path = ensure_daily_note("2026-01-28")
     assert path.exists()
     text = path.read_text(encoding="utf-8")
-    assert "# 2026-01-28" in text
-    assert "## Task Updates" in text
+    assert text in {"", "\n"}
 
-    path2 = append_daily(d, section="## Task Updates", markdown="- [ ] (1) Test")
+    path2 = append_daily("2026-01-28", markdown="- [ ] (1) Test")
     assert path2 == path
     text2 = path.read_text(encoding="utf-8")
     assert "- [ ] (1) Test" in text2
@@ -47,4 +44,3 @@ def test_project_file_created_and_appended(vault: Path):
     assert path2 == path
     text2 = path.read_text(encoding="utf-8")
     assert "Created task (1): X" in text2
-

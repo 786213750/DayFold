@@ -7,6 +7,7 @@ import pytest
 from agent_bot.db import session_scope
 from agent_bot.models import Task
 from agent_bot.vault_sync import sync_vault
+from sqlmodel import select
 
 
 @pytest.fixture()
@@ -24,7 +25,7 @@ def test_sync_creates_markers_and_tasks(env: Path):
     path = env / "notes.md"
     path.write_text("- [ ] Buy milk\n- [x] Done thing\n", encoding="utf-8")
 
-    stats = sync_vault()
+    stats = sync_vault(mode="full")
     assert stats.tasks_created == 2
     text = path.read_text(encoding="utf-8")
     assert "DAYFOLD:TID=" in text
@@ -42,14 +43,14 @@ def test_sync_existing_marker_updates_status(env: Path):
     path = env / "notes.md"
     path.write_text("- [ ] Buy wax %% DAYFOLD:TID=5 %%\n", encoding="utf-8")
 
-    sync_vault()
+    sync_vault(mode="full")
     with session_scope() as session:
         task = session.get(Task, 5)
         assert task is not None
         assert task.status == "todo"
 
     path.write_text("- [x] Buy wax %% DAYFOLD:TID=5 %%\n", encoding="utf-8")
-    sync_vault()
+    sync_vault(mode="full")
     with session_scope() as session:
         task = session.get(Task, 5)
         assert task.status == "done"
@@ -58,14 +59,14 @@ def test_sync_existing_marker_updates_status(env: Path):
 def test_sync_legacy_marker_and_toggle(env: Path):
     path = env / "legacy.md"
     path.write_text("- [ ] Legacy task <!-- DAYFOLD:TID=9 -->\n", encoding="utf-8")
-    sync_vault()
+    sync_vault(mode="full")
     with session_scope() as session:
         task = session.get(Task, 9)
         assert task is not None
         assert task.status == "todo"
 
     path.write_text("- [x] Legacy task <!-- DAYFOLD:TID=9 -->\n", encoding="utf-8")
-    sync_vault()
+    sync_vault(mode="full")
     with session_scope() as session:
         task = session.get(Task, 9)
         assert task.status == "done"
@@ -81,7 +82,7 @@ def test_sync_matching(env: Path):
 
     path = env / "notes.md"
     path.write_text("- [ ] Buy snowboard wax\n", encoding="utf-8")
-    sync_vault()
+    sync_vault(mode="full")
     text = path.read_text(encoding="utf-8")
     assert f"DAYFOLD:TID={tid}" in text
 
@@ -89,16 +90,46 @@ def test_sync_matching(env: Path):
 def test_sync_ignores_obsidian_dir(env: Path):
     path = env / ".obsidian" / "ignore.md"
     path.write_text("- [ ] Should ignore\n", encoding="utf-8")
-    stats = sync_vault()
+    stats = sync_vault(mode="full")
+    assert stats.files_scanned == 0
+
+
+def test_sync_ignores_hidden_dir(env: Path):
+    hidden = env / ".hidden"
+    hidden.mkdir()
+    path = hidden / "ignore.md"
+    path.write_text("- [ ] Should ignore\n", encoding="utf-8")
+    stats = sync_vault(mode="full")
     assert stats.files_scanned == 0
 
 
 def test_sync_cancels_missing(env: Path):
     path = env / "notes.md"
     path.write_text("- [ ] Keep me %% DAYFOLD:TID=7 %%\n", encoding="utf-8")
-    sync_vault()
+    sync_vault(mode="full")
     path.write_text("", encoding="utf-8")
-    sync_vault()
+    sync_vault(mode="full")
     with session_scope() as session:
         task = session.get(Task, 7)
+        assert task.status == "canceled"
+
+
+def test_sync_full_across_multiple_files(env: Path):
+    daily_dir = env / "Daily"
+    daily_dir.mkdir()
+    daily = daily_dir / "2026-02-02.md"
+    daily.write_text("- [ ] Daily task\n", encoding="utf-8")
+    other = env / "notes.md"
+    other.write_text("- [ ] Other task\n", encoding="utf-8")
+
+    stats = sync_vault(mode="full")
+    assert stats.tasks_created == 2
+    assert "DAYFOLD:TID=" in daily.read_text(encoding="utf-8")
+    assert "DAYFOLD:TID=" in other.read_text(encoding="utf-8")
+
+    other.write_text("", encoding="utf-8")
+    sync_vault(mode="full")
+    with session_scope() as session:
+        task = session.exec(select(Task).where(Task.title == "Other task")).first()
+        assert task is not None
         assert task.status == "canceled"
