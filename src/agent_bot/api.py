@@ -1,3 +1,5 @@
+"""FastAPI chat endpoint."""
+
 from __future__ import annotations
 
 from fastapi import FastAPI
@@ -22,4 +24,4 @@ app = FastAPI()
 def chat(request: ChatRequest) -> ChatResponse:
     reply = run_agent(request.session_id, request.message)
     return ChatResponse(reply=reply)
-
+"""FastAPI chat endpoint."""

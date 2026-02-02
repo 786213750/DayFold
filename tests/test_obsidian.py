@@ -1,3 +1,5 @@
+"""Tests Obsidian helpers."""
+
 from __future__ import annotations
 
 import sys

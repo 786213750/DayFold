@@ -1,3 +1,5 @@
+"""Obsidian append-only logging helpers."""
+
 from __future__ import annotations
 
 from datetime import date
@@ -28,4 +30,3 @@ def log_task_completed(task, *, note_date: date | None = None):
 def log_task_canceled(task, *, note_date: date | None = None):
     _require_vault()
     return None, None
-
