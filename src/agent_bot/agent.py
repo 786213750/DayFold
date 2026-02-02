@@ -1,3 +1,5 @@
+"""Agent loop and system prompt."""
+
 from __future__ import annotations
 
 import json
@@ -22,7 +24,9 @@ SYSTEM_PROMPT = (
     "compute date_iso, then call ensure_daily_note(date_iso), then create_task with date_iso. "
     "If the user says 'I want to ...' or similar personal intent, treat it as add-task. "
     "For add-task, use create_task_in_daily (not query_tasks). "
-    "Preserve the user's task title verbatim (do not rephrase), unless they ask to rephrase. "
+    "Before creating any task, call rewrite_task_title with the raw title. "
+    "If it returns needs_clarification=true, ask the question and stop. "
+    "Otherwise use the formatted title for create_task_in_daily. "
     "Do not invent project, notes, or due_date unless explicitly provided. "
     "Weekday rules: 'monday' means the upcoming Monday including today if today is Monday; "
     "'next monday' means the Monday of next week (strictly after the upcoming Monday if today is Monday). "
@@ -36,7 +40,7 @@ SYSTEM_PROMPT = (
     "Use modify_task to change titles and remove_task to cancel."
 )
 
-MAX_TOOL_LOOPS = 8
+MAX_TOOL_LOOPS = 12
 MEMORY_LIMIT = 30
 _SESSIONS: dict[str, Deque[dict]] = {}
 
@@ -106,6 +110,10 @@ def run_agent(session_id: str, message: str) -> str:
                     return f"Tool error: {type(e).__name__}: {e}"
 
                 logger.info("tool_result name={} result={}", tool_name, result)
+                if tool_name == "rewrite_task_title" and result.get("needs_clarification"):
+                    question = result.get("question") or "What action should this task start with?"
+                    memory.append({"role": "assistant", "content": question})
+                    return question
                 tool_msg = {
                     "role": "tool",
                     "tool_call_id": tc.id,
@@ -127,3 +135,4 @@ def run_agent(session_id: str, message: str) -> str:
         return content or "Sorry, I couldn't complete that."
 
     return "Sorry, I couldn't complete that due to too many tool calls."
+"""Agent loop and system prompt."""

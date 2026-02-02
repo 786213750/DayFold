@@ -1,4 +1,6 @@
-﻿from __future__ import annotations
+"""Agent tool definitions and implementations."""
+
+from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -12,6 +14,7 @@ from agent_bot.md_edit import append_task_line, update_task_line
 from agent_bot.models import Task
 from agent_bot.obsidian import ensure_daily_note
 from agent_bot.query import QueryError, apply_sort, build_task_query, select_fields
+from agent_bot.llm import rewrite_task_title
 from agent_bot.task_store import OPEN_STATUSES, complete_task, create_task
 from agent_bot.vault_sync import sync_vault
 
@@ -398,6 +401,10 @@ def ensure_daily_note_tool(*, date_iso: str) -> dict[str, Any]:
     return {"relative_path": str(path.relative_to(vault))}
 
 
+def rewrite_task_title_tool(*, title: str) -> dict[str, Any]:
+    return rewrite_task_title(title)
+
+
 def project_stats_tool(*, project: str, date_iso: str, is_today: bool) -> dict[str, Any]:
     target_date = _parse_date(date_iso)
     try:
@@ -570,6 +577,18 @@ TOOL_DEFS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "rewrite_task_title",
+            "description": "Rewrite and normalize a task title to start with a verb.",
+            "parameters": {
+                "type": "object",
+                "properties": {"title": {"type": "string"}},
+                "required": ["title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "query_tasks",
             "description": "Query tasks with structured filters and fields.",
             "parameters": {
@@ -614,6 +633,7 @@ TOOL_IMPLS = {
     "get_brief": get_brief_tool,
     "sync_vault": sync_vault_tool,
     "ensure_daily_note": ensure_daily_note_tool,
+    "rewrite_task_title": rewrite_task_title_tool,
     "query_tasks": query_tasks_tool,
     "project_stats": project_stats_tool,
 }

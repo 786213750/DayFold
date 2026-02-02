@@ -1,3 +1,5 @@
+"""Environment configuration and defaults."""
+
 from __future__ import annotations
 
 import os

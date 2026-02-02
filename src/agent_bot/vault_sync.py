@@ -1,3 +1,5 @@
+"""Full vault sync logic."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

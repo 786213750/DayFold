@@ -1,3 +1,5 @@
+"""Tests agent date resolution flow."""
+
 from __future__ import annotations
 
 import json

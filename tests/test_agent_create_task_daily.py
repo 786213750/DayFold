@@ -1,3 +1,5 @@
+"""Tests agent task creation in daily notes."""
+
 from __future__ import annotations
 
 import json
@@ -67,6 +69,10 @@ def test_agent_add_task_next_monday(env: Path, monkeypatch: pytest.MonkeyPatch):
             "timezone": "America/Vancouver",
         }
 
+    def fake_rewrite_task_title(title: str):
+        calls.append(("rewrite_task_title", title))
+        return {"title": "Do Leetcode 3 sum", "needs_clarification": False, "question": None}
+
     monkeypatch.setattr(
         agent,
         "TOOL_IMPLS",
@@ -74,6 +80,7 @@ def test_agent_add_task_next_monday(env: Path, monkeypatch: pytest.MonkeyPatch):
             "sync_vault": fake_sync_vault,
             "get_current_datetime": fake_get_current_datetime,
             "ensure_daily_note": ensure_daily_note_tool,
+            "rewrite_task_title": fake_rewrite_task_title,
             "create_task_in_daily": create_task_in_daily_tool,
         },
     )
@@ -81,15 +88,16 @@ def test_agent_add_task_next_monday(env: Path, monkeypatch: pytest.MonkeyPatch):
     responses = [
         FakeResponse(FakeMessage(content=None, tool_calls=[FakeToolCall("1", "sync_vault", {"mode": "full"})])),
         FakeResponse(FakeMessage(content=None, tool_calls=[FakeToolCall("2", "get_current_datetime", {})])),
-        FakeResponse(FakeMessage(content=None, tool_calls=[FakeToolCall("3", "ensure_daily_note", {"date_iso": "2026-02-02"})])),
+        FakeResponse(FakeMessage(content=None, tool_calls=[FakeToolCall("3", "rewrite_task_title", {"title": "leetcode 3 sum"})])),
+        FakeResponse(FakeMessage(content=None, tool_calls=[FakeToolCall("4", "ensure_daily_note", {"date_iso": "2026-02-02"})])),
         FakeResponse(
             FakeMessage(
                 content=None,
                 tool_calls=[
                     FakeToolCall(
-                        "4",
+                        "5",
                         "create_task_in_daily",
-                        {"title": "Leetcode 3 sum", "date_iso": "2026-02-02"},
+                        {"title": "Do Leetcode 3 sum", "date_iso": "2026-02-02"},
                     )
                 ],
             )
@@ -107,9 +115,9 @@ def test_agent_add_task_next_monday(env: Path, monkeypatch: pytest.MonkeyPatch):
 
     daily_path = env / "Daily" / "2026-02-02.md"
     text = daily_path.read_text(encoding="utf-8")
-    assert "Leetcode 3 sum" in text
+    assert "Do Leetcode 3 sum" in text
     assert "DAYFOLD:TID=" in text
 
     with session_scope() as session:
-        task = session.exec(select(Task).where(Task.title == "Leetcode 3 sum")).first()
+        task = session.exec(select(Task).where(Task.title == "Do Leetcode 3 sum")).first()
         assert task is not None
